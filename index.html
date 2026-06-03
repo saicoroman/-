@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>課題研究 議事録管理 (新規)</title>
+    <style>
+        :root {
+            --primary-color: #4CAF50;
+            --bg-color: #f4f7f6;
+            --text-color: #333;
+            --border-color: #ddd;
+        }
+        body { font-family: 'Meiryo', sans-serif; background-color: var(--bg-color); color: var(--text-color); margin: 0; padding: 0; }
+        header { background-color: var(--primary-color); color: white; padding: 1rem 2rem; text-align: center; }
+        nav { display: flex; justify-content: center; background-color: #333; flex-wrap: wrap; }
+        nav button { background: none; border: none; color: white; padding: 1rem 2rem; cursor: pointer; font-size: 1rem; }
+        nav button:hover, nav button.active { background-color: #555; }
+        .container { max-width: 1000px; margin: 2rem auto; padding: 0 1rem; }
+        .tab-content { display: none; background: white; padding: 2rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .tab-content.active { display: block; }
+        
+        .calendar-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 10px; }
+        .calendar-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 15px; }
+        .calendar-day { border: 2px solid var(--border-color); border-radius: 8px; min-height: 100px; padding: 15px; cursor: pointer; text-align: center; display: flex; flex-direction: column; justify-content: center; background: #fff; }
+        .calendar-day:hover { background-color: #e8f5e9; border-color: var(--primary-color); }
+        .calendar-day.has-record { background-color: #c8e6c9; border-color: var(--primary-color); }
+        
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); justify-content: center; align-items: center; z-index: 1000; }
+        .modal.active { display: flex; }
+        .modal-content { background: white; padding: 2rem; border-radius: 8px; width: 90%; max-width: 700px; max-height: 90vh; overflow-y: auto; }
+        
+        .form-group { margin-bottom: 1rem; }
+        .form-group label { display: block; font-weight: bold; margin-bottom: 0.5rem; }
+        .form-group textarea { width: 100%; padding: 0.5rem; border: 1px solid var(--border-color); border-radius: 4px; box-sizing: border-box; min-height: 100px; }
+        
+        .btn { padding: 0.5rem 1rem; border: none; border-radius: 4px; cursor: pointer; color: white; }
+        .btn-primary { background-color: var(--primary-color); }
+        .btn-bulk-copy { background-color: #FF9800; }
+        .btn-secondary { background-color: #777; }
+        .modal-footer { display: flex; justify-content: flex-end; margin-top: 1.5rem; gap: 10px; }
+        
+        table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+        th, td { border: 1px solid var(--border-color); padding: 0.75rem; text-align: left; }
+        th { background-color: #eee; }
+        .add-row-btn { margin-top: 15px; background-color: var(--primary-color); color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; }
+        .import-area { width: 100%; height: 250px; margin-bottom: 15px; }
+    </style>
+</head>
+<body>
+
+<header><h1>課題研究 議事録管理</h1></header>
+
+<nav>
+    <button class="active" onclick="switchTab('calendar')">📅 カレンダー (木曜)</button>
+    <button onclick="switchTab('schedule')">🗓 全体スケジュール</button>
+    <button onclick="switchTab('materials')">⚙️ 使用材料・機材</button>
+    <button onclick="switchTab('data-io')">📥 データの復元</button>
+</nav>
+
+<div class="container">
+    <div id="calendar" class="tab-content active">
+        <div class="calendar-header">
+            <div>
+                <button class="btn btn-secondary" onclick="changeMonth(-1)">◀ 前月</button>
+                <span id="currentMonthYear" style="font-size: 1.5rem; font-weight: bold; margin: 0 20px;"></span>
+                <button class="btn btn-secondary" onclick="changeMonth(1)">次月 ▶</button>
+            </div>
+            <button class="btn btn-bulk-copy" onclick="copyAllData()">📑 全データを一括コピー</button>
+        </div>
+        <div class="calendar-grid" id="calendarGrid"></div>
+    </div>
+
+    <div id="schedule" class="tab-content">
+        <h2>全体スケジュール</h2>
+        <table id="scheduleTable"><thead><tr><th>時期</th><th>予定・目標</th><th>操作</th></tr></thead><tbody></tbody></table>
+        <button class="add-row-btn" onclick="addScheduleRow()">+ 行を追加</button>
+    </div>
+
+    <div id="materials" class="tab-content">
+        <h2>使用機材・部品リスト</h2>
+        <table id="materialsTable"><thead><tr><th>分類</th><th>名称・型番</th><th>備考</th><th>操作</th></tr></thead><tbody></tbody></table>
+        <button class="add-row-btn" onclick="addMaterialRow()">+ 行を追加</button>
+    </div>
+
+    <div id="data-io" class="tab-content">
+        <h2>データの復元</h2>
+        <textarea id="importTextarea" class="import-area"></textarea>
+        <button class="btn btn-primary" onclick="importAllData()">💾 データを反映する</button>
+    </div>
+</div>
+
+<div class="modal" id="recordModal">
+    <div class="modal-content">
+        <h2 id="modalDateTitle"></h2>
+        <div class="form-group"><label>【目標】</label><textarea id="recordGoal"></textarea></div>
+        <div class="form-group"><label>【実施内容】</label><textarea id="recordContent"></textarea></div>
+        <div class="form-group"><label>【課題・反省点】</label><textarea id="recordIssue"></textarea></div>
+        <div class="modal-footer">
+            <button class="btn btn-primary" onclick="saveRecord()">💾 保存</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    let currentDate = new Date();
+    let records = {};
+    let schedule = [];
+    let materials = [];
+    let selectedDateStr = "";
+
+    function init() {
+        renderCalendar();
+        renderSchedule();
+        renderMaterials();
+    }
+
+    function switchTab(tabId) {
+        document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+        document.querySelectorAll('nav button').forEach(el => el.classList.remove('active'));
+        document.getElementById(tabId).classList.add('active');
+        event.target.classList.add('active');
+    }
+
+    function renderCalendar() {
+        const year = currentDate.getFullYear();
+        const month = currentDate.getMonth();
+        document.getElementById('currentMonthYear').textContent = `${year}年${month + 1}月`;
+        const grid = document.getElementById('calendarGrid'); grid.innerHTML = '';
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        for (let d = 1; d <= daysInMonth; d++) {
+            const dateObj = new Date(year, month, d);
+            if (dateObj.getDay() === 4) {
+                const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                grid.innerHTML += `<div class="calendar-day ${records[dateStr] ? 'has-record' : ''}" onclick="openModal('${dateStr}')"><strong>${month + 1}月${d}日 (木)</strong></div>`;
+            }
+        }
+    }
+
+    function changeMonth(delta) { currentDate.setMonth(currentDate.getMonth() + delta); renderCalendar(); }
+
+    function openModal(dateStr) {
+        selectedDateStr = dateStr;
+        document.getElementById('modalDateTitle').textContent = dateStr + " の記録";
+        document.getElementById('recordGoal').value = records[dateStr]?.goal || "";
+        document.getElementById('recordContent').value = records[dateStr]?.content || "";
+        document.getElementById('recordIssue').value = records[dateStr]?.issue || "";
+        document.getElementById('recordModal').classList.add('active');
+    }
+
+    function closeModal() { document.getElementById('recordModal').classList.remove('active'); }
+
+    function saveRecord() {
+        records[selectedDateStr] = { goal: document.getElementById('recordGoal').value, content: document.getElementById('recordContent').value, issue: document.getElementById('recordIssue').value };
+        saveToLocal(); renderCalendar(); closeModal();
+    }
+
+    function copyAllData() {
+        const appData = { records, schedule, materials };
+        navigator.clipboard.writeText("[APP_DATA_START]\n" + JSON.stringify(appData) + "\n[APP_DATA_END]");
+        alert("データ一括コピー完了");
+    }
+
+    function importAllData() {
+        const text = document.getElementById('importTextarea').value;
+        const match = text.match(/\[APP_DATA_START\]([\s\S]*?)\[APP_DATA_END\]/);
+        if(match) {
+            const data = JSON.parse(match[1]);
+            records = data.records; schedule = data.schedule; materials = data.materials;
+            saveToLocal(); init(); alert("反映完了");
+        }
+    }
+
+    function renderSchedule() {
+        const tbody = document.querySelector('#scheduleTable tbody'); tbody.innerHTML = '';
+        schedule.forEach((item, index) => {
+            tbody.innerHTML += `<tr><td contenteditable="true" onblur="schedule[${index}].period=this.innerText; saveToLocal();">${item.period}</td><td contenteditable="true" onblur="schedule[${index}].plan=this.innerText; saveToLocal();">${item.plan}</td><td><button onclick="schedule.splice(${index},1); saveToLocal(); renderSchedule();">削除</button></td></tr>`;
+        });
+    }
+    
+    function addScheduleRow() { schedule.push({ period: "", plan: "" }); saveToLocal(); renderSchedule(); }
+    function renderMaterials() {
+        const tbody = document.querySelector('#materialsTable tbody'); tbody.innerHTML = '';
+        materials.forEach((item, index) => {
+            tbody.innerHTML += `<tr><td contenteditable="true" onblur="materials[${index}].cat=this.innerText; saveToLocal();">${item.cat}</td><td contenteditable="true" onblur="materials[${index}].name=this.innerText; saveToLocal();">${item.name}</td><td contenteditable="true" onblur="materials[${index}].notes=this.innerText; saveToLocal();">${item.notes}</td><td><button onclick="materials.splice(${index},1); saveToLocal(); renderMaterials();">削除</button></td></tr>`;
+        });
+    }
+    function addMaterialRow() { materials.push({ cat: "", name: "", notes: "" }); saveToLocal(); renderMaterials(); }
+    function saveToLocal() { localStorage.setItem('kakenData', JSON.stringify({records, schedule, materials})); }
+    
+    // Load
+    const saved = JSON.parse(localStorage.getItem('kakenData'));
+    if(saved) { records = saved.records; schedule = saved.schedule; materials = saved.materials; }
+    init();
+</script>
+</body>
+</html>
